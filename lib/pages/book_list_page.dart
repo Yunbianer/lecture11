@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../models/book.dart';
 import '../services/book_api.dart';
+import '../services/cache_service.dart';
 
-/// 图书列表页：FutureBuilder 三态 + 下拉刷新 + 触底分页
+/// 图书列表页：FutureBuilder 三态 + 下拉刷新 + 触底分页 + 缓存先旧后新
 class BookListPage extends StatefulWidget {
   const BookListPage({super.key});
 
@@ -15,6 +16,7 @@ class _BookListPageState extends State<BookListPage> {
   static const int _pageSize = 6;
 
   final BookApi _api = BookApi();
+  final CacheService _cache = CacheService();
   final ScrollController _scroll = ScrollController();
 
   /// Future 存成成员变量：只在 initState / 下拉刷新时重新赋值，
@@ -27,7 +29,7 @@ class _BookListPageState extends State<BookListPage> {
   int _page = 1;
   bool _hasMore = true;
   bool _loadingMore = false;
-  bool _simulateFail = false;
+  bool _simulateFail = Uri.base.queryParameters['sim'] == 'error';
 
   /// 首屏/刷新请求进行中，期间禁止触发分页，避免数据互相覆盖
   bool _requestingFirstPage = true;
@@ -49,10 +51,21 @@ class _BookListPageState extends State<BookListPage> {
 
   // ---------------------------------------------------------------- 数据层
 
-  /// 拉取第一页（首次进入与下拉刷新都走这里）
+  /// 先旧后新：缓存命中就先渲染（秒开），再等接口返回新数据覆盖。
   Future<List<Book>> _fetchFirstPage() async {
     _requestingFirstPage = true;
     try {
+      if (_books.isEmpty) {
+        final cached = await _cache.loadCache();
+        if (cached.isNotEmpty && mounted && _books.isEmpty) {
+          setState(() {
+            _books
+              ..clear()
+              ..addAll(cached);
+          });
+        }
+      }
+
       _api.failNextRequest = _simulateFail;
       final books = await _api.fetchPage(page: 1, pageSize: _pageSize);
       if (!mounted) return books;
@@ -63,6 +76,8 @@ class _BookListPageState extends State<BookListPage> {
         _page = 1;
         _hasMore = books.length >= _pageSize;
       });
+      // 只缓存成功的结果
+      await _cache.saveCache(books);
       return books;
     } catch (e) {
       // 有旧数据时不清屏，只弹提示；没有旧数据时抛给 FutureBuilder 显示错误态
@@ -127,9 +142,7 @@ class _BookListPageState extends State<BookListPage> {
   }
 
   void _openDetail(Book book) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('详情页待实现：${book.title}')));
+    Navigator.pushNamed(context, '/detail', arguments: book);
   }
 
   // ------------------------------------------------------------------ UI

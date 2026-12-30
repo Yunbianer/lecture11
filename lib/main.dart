@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'pages/book_detail_page.dart';
 import 'pages/book_list_page.dart';
 
 void main() {
@@ -16,7 +17,11 @@ class Lecture11App extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       // Material 3（Flutter 3.16+ 默认开启），teal 作为配色种子
       theme: ThemeData(colorSchemeSeed: Colors.teal),
-      home: const BookListPage(),
+      initialRoute: '/',
+      routes: <String, WidgetBuilder>{
+        '/': (context) => const BookListPage(),
+        '/detail': (context) => const BookDetailPage(),
+      },
     );
   }
 }
